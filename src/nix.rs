@@ -67,14 +67,14 @@ struct Compare {
     ahead_by: u32,
 }
 
-/// Nombre de commits que `head` a en plus de `base`, via l'API GitHub.
-/// 60 req/h sans authentification : ne pas appeler sans cache.
-pub fn commits_ahead(base: &Rev, head: &Rev) -> Result<u32> {
+/// Nombre de commits que `head` a en plus de `base` sur `repo` (ex: "NixOS/nixpkgs"),
+/// via l'API GitHub. 60 req/h sans authentification : ne pas appeler sans cache.
+pub fn commits_ahead(repo: &str, base: &Rev, head: &Rev) -> Result<u32> {
     if base == head {
         return Ok(0);
     }
     let url = format!(
-        "https://api.github.com/repos/NixOS/nixpkgs/compare/{}...{}",
+        "https://api.github.com/repos/{repo}/compare/{}...{}",
         base.0, head.0
     );
     let cmp: Compare = ureq::get(&url)
@@ -83,4 +83,20 @@ pub fn commits_ahead(base: &Rev, head: &Rev) -> Result<u32> {
         .call()?
         .into_json()?;
     Ok(cmp.ahead_by)
+}
+
+#[derive(Deserialize)]
+struct CommitRef {
+    sha: String,
+}
+
+/// Revision HEAD de `branch` sur `repo` (ex: "nix-community/nixvim", "nixos-26.05").
+pub fn latest_commit_on_branch(repo: &str, branch: &str) -> Result<Rev> {
+    let url = format!("https://api.github.com/repos/{repo}/commits/{branch}");
+    let c: CommitRef = ureq::get(&url)
+        .set("Accept", "application/vnd.github+json")
+        .set("User-Agent", "barctl")
+        .call()?
+        .into_json()?;
+    Rev::parse(&c.sha)
 }
